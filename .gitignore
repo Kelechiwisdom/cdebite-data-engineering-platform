@@ -221,3 +221,36 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# AWS credentials
+.aws/
+credentials
+
+# Google service account credentials
+service-account*.json
+service_account*.json
+*credentials*.json
+
+# Terraform state
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+*.tfvars.json
+
+# Local data files
+data/
+*.parquet

@@ -1,0 +1,14 @@
+version: 2
+sources:
+  - name: raw
+    database: CDEBITE
+    schema: RAW
+    tables:
+      - name: POSTGRES_USERS
+      - name: POSTGRES_RESTAURANTS
+      - name: POSTGRES_ORDERS
+      - name: POSTGRES_ORDER_ITEMS
+      - name: POSTGRES_PAYMENTS
+      - name: POSTGRES_COURIERS
+      - name: S3_APP_EVENTS
+      - name: S3_DRIVER_GPS_PINGS

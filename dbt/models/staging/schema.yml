@@ -1,0 +1,34 @@
+version: 2
+models:
+  - name: stg_users
+    columns:
+      - name: USER_ID
+        tests: [unique, not_null]
+  - name: stg_restaurants
+    columns:
+      - name: RESTAURANT_ID
+        tests: [unique, not_null]
+  - name: stg_orders
+    columns:
+      - name: ORDER_ID
+        tests: [unique, not_null]
+  - name: stg_order_items
+    columns:
+      - name: ORDER_ITEM_ID
+        tests: [unique, not_null]
+  - name: stg_payments
+    columns:
+      - name: PAYMENT_ID
+        tests: [unique, not_null]
+  - name: stg_couriers
+    columns:
+      - name: COURIER_ID
+        tests: [unique, not_null]
+  - name: stg_app_events
+    columns:
+      - name: EVENT_ID
+        tests: [unique, not_null]
+  - name: stg_driver_gps_pings
+    columns:
+      - name: PING_ID
+        tests: [unique, not_null]

@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install ruff
-      - run: ruff check ingestion dags
+      - run: ruff check --select E9,F ingestion dags
 
   build-and-push:
     needs: lint

@@ -1,0 +1,9 @@
+boto3
+pandas
+pyarrow
+psycopg2-binary
+python-dotenv[cli]
+google-auth
+gspread
+snowflake-connector-python[pandas]
+dbt-snowflake

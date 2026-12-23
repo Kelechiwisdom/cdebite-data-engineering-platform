@@ -1,0 +1,9 @@
+version: 2
+sources:
+  - name: sheets
+    database: CDEBITE
+    schema: RAW
+    tables:
+      - name: GOOGLE_SHEETS_RESTAURANT_COMMISSION_CONTRACTS
+      - name: GOOGLE_SHEETS_COURIER_SHIFTS_INCENTIVES
+      - name: GOOGLE_SHEETS_SUPPORT_REFUNDS_DISPUTES

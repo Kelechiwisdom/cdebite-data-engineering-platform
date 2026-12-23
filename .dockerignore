@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+secrets
+data
+terraform
+dbt/target
+dbt/logs
+**/__pycache__

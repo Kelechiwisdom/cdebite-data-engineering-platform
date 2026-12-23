@@ -1,0 +1,16 @@
+services:
+  airflow:
+    build: .
+    command: standalone
+    env_file: .env
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/project/secrets/cdebite-service-account.json
+      AWS_DEFAULT_REGION: eu-central-1
+      PYTHONPATH: /opt/project
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./secrets:/opt/project/secrets:ro
+      - ./data:/opt/project/data
+      - ${USERPROFILE}/.aws:/home/airflow/.aws:ro

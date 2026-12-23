@@ -1,0 +1,11 @@
+version: 2
+models:
+  - name: fct_order_margin
+    columns:
+      - name: ORDER_ID
+        tests: [unique, not_null]
+      - name: COMMISSION_REVENUE
+        tests:
+          - not_null:
+              config:
+                severity: warn

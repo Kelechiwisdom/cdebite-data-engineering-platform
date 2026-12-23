@@ -257,3 +257,5 @@ data/
 
 
 GOOGLE_APPLICATION_CREDENTIALS=C:\cde_capstone\cdebite-data-engineering-platform\secrets\cdebite-service-account.json
+
+secrets/

@@ -7,3 +7,4 @@ google-auth
 gspread
 snowflake-connector-python[pandas]
 dbt-snowflake
+psycopg[binary]

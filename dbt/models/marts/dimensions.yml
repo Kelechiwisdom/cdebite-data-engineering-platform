@@ -1,0 +1,18 @@
+version: 2
+models:
+  - name: dim_customers
+    columns:
+      - name: USER_ID
+        tests: [unique, not_null]
+  - name: dim_restaurants
+    columns:
+      - name: RESTAURANT_ID
+        tests: [unique, not_null]
+  - name: dim_couriers
+    columns:
+      - name: COURIER_ID
+        tests: [unique, not_null]
+  - name: dim_date
+    columns:
+      - name: DATE_DAY
+        tests: [unique, not_null]

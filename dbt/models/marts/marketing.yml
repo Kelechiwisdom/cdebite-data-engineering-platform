@@ -1,0 +1,6 @@
+version: 2
+models:
+  - name: mart_promo_performance
+    columns:
+      - name: PROMO_CODE
+        tests: [unique, not_null]

@@ -1,5 +1,8 @@
 from datetime import datetime, timedelta
+import json
 import logging
+import os
+from urllib.request import Request, urlopen
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
@@ -9,8 +12,24 @@ DBT = "/home/airflow/pipeline/bin/dbt"
 DBT_ARGS = "--project-dir dbt --profiles-dir dbt"
 
 
+def send_alert(message):
+    url = os.environ.get("ALERT_WEBHOOK_URL")
+    if not url:
+        logging.warning("ALERT_WEBHOOK_URL is not set, no alert sent")
+        return
+    request = Request(
+        url,
+        data=json.dumps({"text": message}).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "cdebite-airflow"},
+    )
+    urlopen(request, timeout=10)
+
+
 def alert_on_failure(context):
-    logging.error("CDEBite task failed: %s", context["task_instance"].task_id)
+    instance = context["task_instance"]
+    message = f"CDEBite pipeline failed: task {instance.task_id}, run {context['run_id']}"
+    logging.error(message)
+    send_alert(message)
 
 
 with DAG(

@@ -1,12 +1,6 @@
 from pathlib import Path
 
-from s3_ingestion import (
-    BUCKET_NAME,
-    DATASETS,
-    create_s3_client,
-    list_parquet_files
-)
-
+from s3_ingestion import BUCKET_NAME, DATASETS, create_s3_client, list_parquet_files
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 

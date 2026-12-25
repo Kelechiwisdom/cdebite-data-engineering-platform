@@ -8,12 +8,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
+from postgres_ingestion import connect_to_postgres, get_database_credentials
 from psycopg import sql
-
-from postgres_ingestion import (
-    get_database_credentials,
-    connect_to_postgres
-)
 
 load_dotenv()
 
@@ -76,7 +72,7 @@ def extract_table(conn, table_name, watermark):
 
     extraction_time = datetime.now(timezone.utc)
     records = [
-        {**dict(zip(names, row)), "_cdebite_extracted_at": extraction_time}
+        {**dict(zip(names, row, strict=True)), "_cdebite_extracted_at": extraction_time}
         for row in rows
     ]
 

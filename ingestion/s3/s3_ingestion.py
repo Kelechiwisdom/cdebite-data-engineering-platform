@@ -1,6 +1,5 @@
 import boto3
 
-
 # AWS configuration
 AWS_PROFILE = "cdebite"
 AWS_REGION = "eu-central-1"

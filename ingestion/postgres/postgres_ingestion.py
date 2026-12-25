@@ -3,7 +3,6 @@ import json
 import boto3
 import psycopg
 
-
 AWS_PROFILE = "cdebite"
 AWS_REGION = "eu-central-1"
 

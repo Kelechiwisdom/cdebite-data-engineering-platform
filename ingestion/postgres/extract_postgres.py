@@ -1,8 +1,13 @@
+import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+import boto3
 import pyarrow as pa
 import pyarrow.parquet as pq
+from botocore.exceptions import ClientError
+from dotenv import load_dotenv
 from psycopg import sql
 
 from postgres_ingestion import (
@@ -10,6 +15,7 @@ from postgres_ingestion import (
     connect_to_postgres
 )
 
+load_dotenv()
 
 SCHEMA = "cde_capstone_project"
 
@@ -26,91 +32,72 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = PROJECT_ROOT / "data" / "raw" / "postgres"
 
 
-def extract_table(conn, table_name):
+def read_watermark(s3, bucket, table_name):
+    key = f"raw/_state/postgres/{table_name}.json"
+    try:
+        body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "NoSuchKey":
+            return None
+        raise
+    return json.loads(body)["watermark"]
 
-    print(f"\nExtracting: {SCHEMA}.{table_name}")
 
-    query = sql.SQL("SELECT * FROM {}").format(
-        sql.Identifier(SCHEMA, table_name)
-    )
+def extract_table(conn, table_name, watermark):
+    table = sql.Identifier(SCHEMA, table_name)
 
     with conn.cursor() as cursor:
+        cursor.execute(sql.SQL("SELECT * FROM {} LIMIT 0").format(table))
+        names = [column.name for column in cursor.description]
+        change_column = next(
+            (name for name in ("updated_at", "created_at") if name in names),
+            None,
+        )
 
-        cursor.execute(query)
+        query = sql.SQL("SELECT * FROM {}").format(table)
+        params = None
+        if watermark and change_column:
+            column = sql.Identifier(change_column)
+            query += sql.SQL(
+                " WHERE {} >= %s::timestamptz - interval '1 hour' OR {} IS NULL"
+            ).format(column, column)
+            params = (watermark,)
 
-        columns = [
-            column.name
-            for column in cursor.description
-        ]
-
+        cursor.execute(query, params)
         rows = cursor.fetchall()
 
-    if not rows:
-        print("Table is empty. Skipping Parquet export.")
-        return 0
-
-    extraction_time = datetime.now(timezone.utc)
-
-    records = []
-
-    for row in rows:
-
-        record = dict(zip(columns, row))
-
-        record["_cdebite_extracted_at"] = extraction_time
-
-        records.append(record)
-
-    arrow_table = pa.Table.from_pylist(records)
-
-    OUTPUT_DIR.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    mode = "incremental" if params else "full"
+    print(f"{table_name}: {len(rows)} rows ({mode}, column: {change_column})")
 
     output_path = OUTPUT_DIR / f"{table_name}.parquet"
+    if not rows:
+        output_path.unlink(missing_ok=True)
+        return
 
+    extraction_time = datetime.now(timezone.utc)
+    records = [
+        {**dict(zip(names, row)), "_cdebite_extracted_at": extraction_time}
+        for row in rows
+    ]
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     temporary_path = OUTPUT_DIR / f"{table_name}.parquet.tmp"
-
     pq.write_table(
-        arrow_table,
-        temporary_path,
-        compression="snappy"
+        pa.Table.from_pylist(records), temporary_path, compression="snappy"
     )
-
     temporary_path.replace(output_path)
-
-    print(f"Rows extracted: {len(records)}")
-    print(f"Saved: {output_path}")
-
-    return len(records)
 
 
 def main():
-
-    print("Starting CDEBite PostgreSQL extraction...")
-
+    bucket = os.environ["RAW_BUCKET"]
+    s3 = boto3.client("s3")
     credentials = get_database_credentials()
 
-    totals = {}
-
     with connect_to_postgres(credentials) as conn:
-
         conn.read_only = True
-
         for table_name in TABLES:
-
-            totals[table_name] = extract_table(
-                conn,
-                table_name
-            )
-
-    print("\nPostgreSQL Extraction Summary")
-
-    for table_name, count in totals.items():
-        print(f"{table_name}: {count} rows")
-
-    print("\nExtraction completed successfully!")
+            watermark = read_watermark(s3, bucket, table_name)
+            extract_table(conn, table_name, watermark)
 
 
 if __name__ == "__main__":

@@ -42,6 +42,10 @@ The three city-specific codes break the rules on 68% to 86% of orders, against a
 
 Peak hours do not explain delivery times or cancellations. The 45-minute cutoff is our own choice, not a company target.
 
+### Reconciliation
+
+All 15,500 orders reconcile. Each of the 14,402 orders that were not cancelled has one successful payment matching its total, none of the 1,098 cancelled orders has a successful payment, and no refund exceeds its payment.
+
 ### App funnel
 
 Each of the five steps has about 15,500 events, so there is almost no drop-off. Real apps do not behave this way, so this is treated as a limitation of the sample data.
@@ -95,7 +99,7 @@ Dockerfile, docker-compose.yml, requirements.txt
 3. Load into Snowflake `CDEBITE.RAW`.
 4. `dbt run`, then `dbt test`.
 
-Event files are uploaded only when new or changed. PostgreSQL, Sheets and the Snowflake load are full refreshes that overwrite the same files and tables, so reruns do not create duplicate rows.
+Event files are uploaded only when new or changed. PostgreSQL extraction is incremental: a watermark per table is saved in the raw bucket after a successful upload, with a one-hour overlap, and staging models remove the repeated rows. Sheets and the Snowflake load are full refreshes that overwrite their targets.
 
 ![Airflow runs](docs/images/airflow_runs.png)
 
@@ -119,6 +123,7 @@ Event files are uploaded only when new or changed. PostgreSQL, Sheets and the Sn
 | `mart_delivery_performance` | city and local hour | Delays, cancellations, shift coverage |
 | `mart_promo_performance` | promo code | Margin and campaign rule breaks |
 | `mart_app_funnel` | city and device platform | Sessions at each app step |
+| `mart_reconciliation` | order | Payments and refunds checked against orders |
 
 ## Margin logic
 
@@ -172,8 +177,8 @@ dotenv run -- terraform -chdir=terraform/snowflake apply
 
 ## Limitations and next steps
 
-- Only event file uploads are incremental. PostgreSQL extraction and Snowflake loading are full refreshes.
-- Payments are not yet reconciled against orders.
+- Google Sheets and Snowflake loading are full refreshes.
+- `order_items` and `couriers` have no `updated_at` column, so only new rows are picked up, not edits. Deleted source rows are not detected.
 - Duplicate payment or GPS retries that have different IDs are not yet removed.
 - GPS pings are staged but not yet used in a mart.
 - Terraform covers the raw bucket and Snowflake objects. AWS IAM and networking are not managed, and the existing warehouse's settings are left unchanged.

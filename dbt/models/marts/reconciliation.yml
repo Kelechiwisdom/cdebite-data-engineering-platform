@@ -1,0 +1,6 @@
+version: 2
+models:
+  - name: mart_reconciliation
+    columns:
+      - name: ORDER_ID
+        tests: [unique, not_null]

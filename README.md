@@ -2,6 +2,26 @@
 
 A data platform for CDEBite, an on-demand food delivery company in Portugal (Lisbon, Porto, Braga, Coimbra). It brings transactional, event and spreadsheet data into one warehouse to answer the question leadership could not: **what do we earn on each order?**
 
+## The business problem
+
+CDEBite's data was spread across a transactional database, event files and four manually kept spreadsheets, so leadership could not see the full picture.
+
+| Question | Answered by |
+|---|---|
+| What do we earn on each order? | `fct_order_margin` |
+| Why are orders late or cancelled? | `mart_delivery_performance`, `mart_delivery_by_cuisine` |
+| Which promo codes bring repeat orders? | `mart_promo_performance`, `mart_promo_retention` |
+| Where do users drop off before checkout? | `mart_app_funnel` |
+| Do orders, payments and refunds agree? | `mart_reconciliation` |
+
+## Data sources
+
+| Source | Contents |
+|---|---|
+| Supabase PostgreSQL | users, restaurants, orders, order items, payments, couriers |
+| Source S3 bucket (Parquet) | app events, driver GPS pings |
+| Google Sheets | promo campaigns, refunds, courier shifts, commission contracts |
+
 ## Key findings
 
 | Measure (15,500 orders, 12,402 delivered) | EUR |
@@ -17,8 +37,10 @@ A data platform for CDEBite, an on-demand food delivery company in Portugal (Lis
 
 ### Recommendations
 1. Record every courier shift automatically instead of in a spreadsheet.
-2. Enforce promo city limits at checkout, and check whether promos bring repeat orders.
-3. Track refund reasons by restaurant and courier to reduce repeat problems.
+2. Enforce promo city limits at checkout.
+3. Test promos against a group that does not receive them before judging whether they cause repeat orders.
+4. Track refund reasons by restaurant and courier to reduce repeat problems.
+5. Set a company delivery time target, then look into long order-to-pickup and transit times across all cuisines, starting with Tacos.
 
 ### Promotions
 
@@ -29,6 +51,16 @@ A data platform for CDEBite, an on-demand food delivery company in Portugal (Lis
 | Promo orders that break campaign rules | 1,965 of 4,283 (46%) |
 
 The three city-specific codes break the rules on 68% to 86% of orders, against about 3% for the two codes open to all cities (target city is compared with the restaurant's city). The margin gap does not by itself show that promos lose money, as some of those orders might not otherwise have happened. `SAVE20` gives EUR 5 off and `LUNCH10` gives 15%, so campaign names do not match their discounts.
+
+#### Repeat orders
+
+| Measure (delivered orders, across the five codes) | Result |
+|---|---|
+| Customers who used a code only once | 84% to 86% |
+| Ordered again after first using it | 83% to 88% |
+| Later ordered at full price | 77% to 81% |
+
+Most customers use a given code once and still order again. `WEEKEND5` is lowest for ordering again (83%, and 77% at full price). The figure for customers without a promo (98%) is not a fair comparison, because a first use of a particular code tends to come later in a customer's history, leaving less time to order again.
 
 ### Delivery
 
@@ -41,6 +73,20 @@ The three city-specific codes break the rules on 68% to 86% of orders, against a
 | Cancelled | 7.0% | 7.2% |
 
 Peak hours do not explain delivery times or cancellations. The 45-minute cutoff is our own choice, not a company target.
+
+#### By cuisine
+
+| Cuisine | Orders | Minutes, order to delivery | Over 45 minutes | Cancelled |
+|---|---|---|---|---|
+| Tacos | 1,279 | 49.0 | 61.7% | 8.4% |
+| Thai | 2,191 | 48.6 | 59.3% | 6.5% |
+| Indian | 1,606 | 48.3 | 59.0% | 7.0% |
+| Pizza | 3,469 | 48.3 | 56.8% | 6.8% |
+| Burger | 2,398 | 47.8 | 56.5% | 7.0% |
+| Bowl & Salad | 2,183 | 47.3 | 54.9% | 7.2% |
+| Sushi | 2,374 | 46.3 | 52.1% | 7.2% |
+
+Differences between cuisines are small. Tacos is highest on lateness and cancellations, but more than half of orders exceed 45 minutes in every cuisine. The mart also breaks these figures down by city. Order-to-pickup time may include waiting for a courier, not only preparation.
 
 ### Reconciliation
 
@@ -70,7 +116,8 @@ flowchart LR
 | Need | Choice | Reason |
 |---|---|---|
 | Raw storage | AWS S3, Parquet | Source data is already on AWS; compact, typed format |
-| Warehouse | Snowflake | Redshift access was denied on the shared AWS account |
+| Ingestion | Python | Libraries for PostgreSQL, S3 and Google Sheets |
+| Warehouse | Snowflake | Compute is billed for use and there is no cluster to manage, which suits a small daily batch. Redshift has tighter AWS integration, but access was not available on our shared account |
 | Transformation and tests | dbt | SQL models with built-in data tests |
 | Orchestration | Apache Airflow | Required by the brief; retries and task dependencies |
 | Packaging | Docker | Same environment on any machine |
@@ -111,7 +158,7 @@ Event files are uploaded only when new or changed. PostgreSQL extraction is incr
 
 - Staging models trim text, standardise casing, lowercase emails and convert amounts to numbers.
 - PostgreSQL and S3 records are de-duplicated on their ID, keeping the latest.
-- dbt tests check that IDs are unique and not null.
+- dbt tests check that IDs are unique and not null, order and payment statuses are valid, amounts are not negative, and orders agree with payments.
 
 ## Data model
 
@@ -121,7 +168,9 @@ Event files are uploaded only when new or changed. PostgreSQL extraction is incr
 | `fct_order_margin` | order | Revenue, costs and contribution margin |
 | `fct_delivery` | order | Pickup and delivery times, peak hour, cancellation |
 | `mart_delivery_performance` | city and local hour | Delays, cancellations, shift coverage |
+| `mart_delivery_by_cuisine` | cuisine, and cuisine by city | Delivery times, lateness, cancellations |
 | `mart_promo_performance` | promo code | Margin and campaign rule breaks |
+| `mart_promo_retention` | promo code | One-time use and repeat orders |
 | `mart_app_funnel` | city and device platform | Sessions at each app step |
 | `mart_reconciliation` | order | Payments and refunds checked against orders |
 
@@ -175,12 +224,20 @@ dotenv run -- terraform -chdir=terraform/snowflake apply
 
 7. Run `docker compose up --build -d`, open http://localhost:8080 and trigger `cdebite_pipeline`. The compose file mounts AWS credentials from `%USERPROFILE%\.aws` (Windows).
 
+## Cloud cost
+
+The project warehouse `CDEBITE_WH` used 1.19 Snowflake credits in the 30 days to 25 December 2026, including development and testing. At on-demand list prices of $2.60 to $3.90 per credit (AWS Frankfurt, Standard to Enterprise), that is about $3 to $5. Our contract price and region may differ.
+
+This is warehouse compute only. It excludes Snowflake storage, AWS S3 storage and data transfer, and the margin figures above do not deduct it. No budget alert or spending cap is set up.
+
 ## Limitations and next steps
 
 - Google Sheets and Snowflake loading are full refreshes.
 - `order_items` and `couriers` have no `updated_at` column, so only new rows are picked up, not edits. Deleted source rows are not detected.
 - Duplicate payment or GPS retries that have different IDs are not yet removed.
 - GPS pings are staged but not yet used in a mart.
-- Terraform covers the raw bucket and Snowflake objects. AWS IAM and networking are not managed, and the existing warehouse's settings are left unchanged.
+- Terraform covers the raw bucket and Snowflake objects, including a read-only analyst role and its grants. AWS IAM and networking are not managed: the project runs on a shared AWS account where our user was granted S3 and SSM access. The existing warehouse's settings are left unchanged.
+- `order_items` is staged but not yet used in a mart.
+- Phone numbers are not standardised, and the nested `event_properties` field is kept as JSON text.
 - The pipeline still connects as `ACCOUNTADMIN`. The `CDEBITE_ANALYST` role is for read access to the analytics models.
 - CI lint checks errors only, not style.

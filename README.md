@@ -88,6 +88,14 @@ Peak hours do not explain delivery times or cancellations. The 45-minute cutoff 
 
 Differences between cuisines are small. Tacos is highest on lateness and cancellations, but more than half of orders exceed 45 minutes in every cuisine. The mart also breaks these figures down by city. Order-to-pickup time may include waiting for a courier, not only preparation.
 
+### Menu items
+
+Delivered sales are spread almost evenly across categories: Main EUR 234,383, Side EUR 232,918, Dessert EUR 230,382 and Drink EUR 227,209.
+
+### Courier GPS
+
+Across cities and vehicle types, orders average about 4.8 to 5.0 km between pings, about 25 km/h and about 25 minutes from pickup to delivery. Bicycles record the same speed as motorcycles, which is unlikely in real life, so the sample GPS data should be checked before drawing conclusions. With about 6 pings per order, distances are rough estimates.
+
 ### Reconciliation
 
 All 15,500 orders reconcile. Each of the 14,402 orders that were not cancelled has one successful payment matching its total, none of the 1,098 cancelled orders has a successful payment, and no refund exceeds its payment.
@@ -121,7 +129,7 @@ flowchart LR
 | Transformation and tests | dbt | SQL models with built-in data tests |
 | Orchestration | Apache Airflow | Required by the brief; retries and task dependencies |
 | Packaging | Docker | Same environment on any machine |
-| CI/CD | GitHub Actions, Docker Hub | Lint, then build and push the image |
+| CI/CD | GitHub Actions, Docker Hub | Ruff style checks, then build and push the image |
 | Infrastructure | Terraform, state in S3 | Repeatable provisioning |
 
 ## Project structure
@@ -131,6 +139,7 @@ flowchart LR
 dags/                      Airflow DAG
 ingestion/                 extraction, upload and Snowflake load scripts
 dbt/                       staging models, dimensions, facts, marts, tests
+ruff.toml                  Python style rules
 terraform/                 S3 raw bucket
 terraform/snowflake/       Snowflake database, schemas, analyst role
 docs/images/               pipeline screenshots
@@ -146,7 +155,7 @@ Dockerfile, docker-compose.yml, requirements.txt
 3. Load into Snowflake `CDEBITE.RAW`.
 4. `dbt run`, then `dbt test`.
 
-Event files are uploaded only when new or changed. PostgreSQL extraction is incremental: a watermark per table is saved in the raw bucket after a successful upload, with a one-hour overlap, and staging models remove the repeated rows. Sheets and the Snowflake load are full refreshes that overwrite their targets.
+Event files are uploaded only when new or changed. PostgreSQL extraction is incremental: a watermark per table is saved in the raw bucket after a successful upload, with a one-hour overlap, and staging models remove the repeated rows. The Snowflake load is also incremental: only new or changed files are loaded, tracked in each raw table by `_SOURCE_KEY` and `_SOURCE_ETAG`, and a changed file replaces its earlier rows. A table without these columns is fully loaded first. The Google Sheets are small static datasets, so they are replaced in full. dbt models are rebuilt on each run.
 
 ![Airflow runs](docs/images/airflow_runs.png)
 
@@ -156,7 +165,7 @@ Event files are uploaded only when new or changed. PostgreSQL extraction is incr
 
 ## Data quality
 
-- Staging models trim text, standardise casing, lowercase emails and convert amounts to numbers.
+- Staging models trim text, standardise casing, lowercase emails and convert amounts to numbers. Phone numbers are reduced to their last 10 digits (extensions and country codes removed), and `event_properties` is unpacked into `CART_VALUE` and `ITEM_COUNT`.
 - PostgreSQL and S3 records are de-duplicated on their ID, keeping the latest.
 - dbt tests check that IDs are unique and not null, order and payment statuses are valid, amounts are not negative, and orders agree with payments.
 
@@ -172,6 +181,8 @@ Event files are uploaded only when new or changed. PostgreSQL extraction is incr
 | `mart_promo_performance` | promo code | Margin and campaign rule breaks |
 | `mart_promo_retention` | promo code | One-time use and repeat orders |
 | `mart_app_funnel` | city and device platform | Sessions at each app step |
+| `mart_item_sales` | item category and item | Delivered orders, units and sales |
+| `mart_courier_movement` | city and vehicle type | GPS pings, distance, speed and transit time per order |
 | `mart_reconciliation` | order | Payments and refunds checked against orders |
 
 ## Margin logic
@@ -232,12 +243,8 @@ This is warehouse compute only. It excludes Snowflake storage, AWS S3 storage an
 
 ## Limitations and next steps
 
-- Google Sheets and Snowflake loading are full refreshes.
+- Google Sheets are reloaded in full on each run, and dbt tables are fully rebuilt.
 - `order_items` and `couriers` have no `updated_at` column, so only new rows are picked up, not edits. Deleted source rows are not detected.
-- Duplicate payment or GPS retries that have different IDs are not yet removed.
-- GPS pings are staged but not yet used in a mart.
-- Terraform covers the raw bucket and Snowflake objects, including a read-only analyst role and its grants. AWS IAM and networking are not managed: the project runs on a shared AWS account where our user was granted S3 and SSM access. The existing warehouse's settings are left unchanged.
-- `order_items` is staged but not yet used in a mart.
-- Phone numbers are not standardised, and the nested `event_properties` field is kept as JSON text.
+- Duplicate payment or GPS retries that have different IDs are not removed in staging. The courier movement mart builds on pings as recorded.
+- Terraform covers the raw bucket and Snowflake objects, including a read-only analyst role and its grants. AWS IAM and networking are not managed: the project runs on a shared AWS account where our user was granted S3 and SSM access, and an IAM request (`ListRoles`) returned `AccessDenied`. The pipeline creates no AWS network resources. The existing warehouse's settings are left unchanged.
 - The pipeline still connects as `ACCOUNTADMIN`. The `CDEBITE_ANALYST` role is for read access to the analytics models.
-- CI lint checks errors only, not style.
